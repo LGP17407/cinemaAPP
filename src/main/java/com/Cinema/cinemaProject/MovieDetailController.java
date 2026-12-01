@@ -34,7 +34,6 @@ public class MovieDetailController {
         lblGenre.setManaged(hasGenre);
         lblGenre.setText(hasGenre ? "Thể loại: " + movie.getGenre() : "");
         lblDuration.setText("Độ dài: " + movie.getDurationMins() + " phút");
-        // Model chỉ có createdAt; nếu thêm releaseDate thì đổi ở đây.
         lblReleaseDate.setText("Ngày thêm: "
                 + (movie.getCreatedAt() != null ? UiUtil.DATE.format(movie.getCreatedAt()) : "—"));
         lblStatus.setText("Trạng thái: " + statusText(movie.getStatus()));

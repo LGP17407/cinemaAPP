@@ -11,10 +11,6 @@ import java.util.List;
 
 public class MovieDAO {
 
-    /**
-     * Phim theo trạng thái (enum Status trong ModelMovies),
-     * khớp schema bảng movies (movie_id, title, description, duration_mins, poster_url, status, created_at).
-     */
     public List<ModelMovies> findByStatus(Status status) throws SQLException {
 
         String sql = "SELECT movie_id, title, description, genre, duration_mins, status, poster_url, created_at "

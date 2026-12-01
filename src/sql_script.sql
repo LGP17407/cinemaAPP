@@ -1,18 +1,15 @@
--- =====================================================================
--- final_cinema_management.sql
--- Yêu cầu: MySQL 8.0.16 trở lên (để các ràng buộc CHECK có hiệu lực)
--- Thứ tự: tạo database -> xóa bảng cũ -> tạo bảng -> thêm dữ liệu mẫu
--- CẢNH BÁO: phần DROP TABLE sẽ XÓA toàn bộ dữ liệu cũ của các bảng này.
--- =====================================================================
 
-CREATE DATABASE IF NOT EXISTS final_cinema_management
+
+CREATE DATABASE IF NOT EXISTS cinema_management
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
-USE final_cinema_management;
+USE cinema_management;
 
--- ---------------------------------------------------------------------
--- 0. Xóa bảng cũ (theo thứ tự ngược của khóa ngoại) để chạy lại được nhiều lần
--- ---------------------------------------------------------------------
+INSERT INTO Users (full_name, email, password_hash, role) VALUES ('cinevin_admin', 'cinevin@gmail.com', SHA2('cinevin', 256), 'ADMIN');
+
+UPDATE Users SET role = 'ADMIN' WHERE email = 'abc@gmail.com';
+    
+
 SET FOREIGN_KEY_CHECKS = 0;
 DROP PROCEDURE IF EXISTS sp_register_user;
 DROP PROCEDURE IF EXISTS sp_add_showtime;
@@ -26,11 +23,11 @@ DROP TABLE IF EXISTS Movies;
 DROP TABLE IF EXISTS Users;
 SET FOREIGN_KEY_CHECKS = 1;
 
--- 1. Bảng Users (Tài khoản Khách hàng & Admin)
+-- create table ------------------------------------------------------------------------------------------
 CREATE TABLE Users (
     user_id INT AUTO_INCREMENT PRIMARY KEY,
     full_name VARCHAR(100) NOT NULL,
-    email VARCHAR(150) NOT NULL UNIQUE, -- Đã tự động có Index
+    email VARCHAR(150) NOT NULL UNIQUE, 
     password_hash VARCHAR(255) NOT NULL,
     role ENUM('USER', 'ADMIN') NOT NULL DEFAULT 'USER',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -39,12 +36,11 @@ CREATE TABLE Users (
     CONSTRAINT chk_users_email CHECK (email REGEXP '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$')
 ) ENGINE=InnoDB;
 
--- 2. Bảng Movies (Danh sách Phim)
 CREATE TABLE Movies (
     movie_id INT AUTO_INCREMENT PRIMARY KEY,
     title VARCHAR(255) NOT NULL,
     description TEXT NULL,
-    genre VARCHAR(100) NULL,              -- cột thể loại mới
+    genre VARCHAR(100) NULL,              
     duration_mins INT NOT NULL,
     poster_url VARCHAR(500) NULL,
     status ENUM('UPCOMING', 'SHOWING', 'STOPPED') NOT NULL DEFAULT 'SHOWING',
@@ -55,7 +51,6 @@ CREATE TABLE Movies (
     INDEX idx_movies_status (status)
 ) ENGINE=InnoDB;
 
--- 3. Bảng Rooms (Phòng chiếu)
 CREATE TABLE Rooms (
     room_id INT AUTO_INCREMENT PRIMARY KEY,
     room_name VARCHAR(50) NOT NULL UNIQUE,
@@ -67,7 +62,6 @@ CREATE TABLE Rooms (
 		CHECK (total_seats > 0)
 ) ENGINE=InnoDB;
 
--- 4. Bảng Seats (Sơ đồ ghế cố định của từng phòng)
 CREATE TABLE Seats (
     seat_id INT AUTO_INCREMENT PRIMARY KEY,
     room_id INT NOT NULL,
@@ -81,7 +75,6 @@ CREATE TABLE Seats (
         FOREIGN KEY (room_id) REFERENCES Rooms(room_id) 
         ON DELETE RESTRICT ON UPDATE CASCADE,
         
-    -- Ràng buộc chống trùng vị trí ghế trong cùng 1 phòng (tự động tạo Index cho room_id)
     CONSTRAINT uq_room_seat 
         UNIQUE (room_id, seat_row, seat_number),
     CONSTRAINT chk_seat_row CHECK (CHAR_LENGTH(TRIM(seat_row)) > 0),
@@ -90,7 +83,6 @@ CREATE TABLE Seats (
 	
 ) ENGINE=InnoDB;
 
--- 5. Bảng Showtimes (Lịch chiếu phim)
 
 CREATE TABLE Showtimes (
     showtime_id INT AUTO_INCREMENT PRIMARY KEY,
@@ -117,12 +109,11 @@ CREATE TABLE Showtimes (
 		CHECK (base_price >= 0),
 	CONSTRAINT chk_showtime_time
 		CHECK (end_time > start_time),
-    -- Tối ưu truy vấn kiểm tra trùng lịch phòng chiếu & lấy lịch theo phim
+
     INDEX idx_showtimes_lookup (room_id, start_time, end_time),
     INDEX idx_showtimes_movie (movie_id, status)
 ) ENGINE=InnoDB;
 
--- 6. Bảng Tickets (Vé đã đặt)
 CREATE TABLE Tickets (
     ticket_id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
@@ -141,17 +132,16 @@ CREATE TABLE Tickets (
         FOREIGN KEY (seat_id) REFERENCES Seats(seat_id) 
         ON DELETE RESTRICT ON UPDATE CASCADE,
         
-    -- Chốt chặn tuyệt đối: Chống 2 người đặt trùng 1 ghế trong cùng 1 suất chiếu
+    -- Ngăn 2 người đặt cùng ghế
     CONSTRAINT uq_showtime_seat 
         UNIQUE (showtime_id, seat_id),
 	CONSTRAINT chk_ticket_price
 		CHECK (price >= 0),
     INDEX idx_tickets_user (user_id)
 ) ENGINE=InnoDB;
+-- -------------------------------------------------------------------------------------------------
 
--- =====================================================================
--- TRIGGERS: Ràng buộc liên bảng & tự động tính toán nghiệp vụ trong SQL
--- =====================================================================
+-- Trigger 
 DELIMITER //
 
 CREATE TRIGGER trg_showtimes_before_insert
@@ -335,9 +325,7 @@ BEGIN
     SET NEW.price = v_st_base_price;
 END //
 
--- =====================================================================
--- STORED PROCEDURES: Nghiệp vụ đăng ký, quản lý suất chiếu & đặt vé
--- =====================================================================
+-- STORED PROCEDURES - đăng ký, quản lý suất chiếu & đặt vé
 
 CREATE PROCEDURE sp_register_user(
     IN p_full_name VARCHAR(255),
@@ -521,21 +509,10 @@ END //
 
 DELIMITER ;
 
--- =====================================================================
--- DỮ LIỆU MẪU
--- =====================================================================
+-- DỮ LIỆU MẪU -----------------------------------------------------------------------------
 
--- ---------------------------------------------------------------------
--- Users: 1 tài khoản admin để đăng nhập thử
---   email: admin@cinema.com | mật khẩu: 123456 (SHA-256, khớp PasswordUtil)
--- ---------------------------------------------------------------------
-INSERT INTO Users (full_name, email, password_hash, role)
-VALUES ('Admin', 'admin@cinema.com',
-        '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'ADMIN');
 
--- ---------------------------------------------------------------------
--- Rooms: 4 phòng, mỗi phòng 50 ghế (5 hàng A-E x 10 ghế)
--- ---------------------------------------------------------------------
+-- Rooms: 4 phòng, mỗi phòng 50 ghế (5 hàng A-E x 10 ghế)------------------------
 INSERT INTO Rooms (room_name, total_seats)
 VALUES
 ('Room 01', 50),
@@ -543,9 +520,8 @@ VALUES
 ('Room 03', 50),
 ('Room 04', 50);
 
--- ---------------------------------------------------------------------
--- Seats: tự sinh ghế cho mọi phòng; ghế VIP là hàng B, C, số 3-8
--- ---------------------------------------------------------------------
+-- Seats: tự sinh ghế cho mọi phòng; ghế VIP là hàng B, C, số 3-8---------------------
+
 INSERT INTO Seats (room_id, seat_row, seat_number, seat_type, status)
 SELECT
     r.room_id,
@@ -579,10 +555,8 @@ CROSS JOIN (
     UNION ALL SELECT 10
 ) AS s;
 
--- ---------------------------------------------------------------------
 -- Movies: 10 phim (7 đang chiếu, 1 đã dừng, 2 sắp chiếu)
--- movie_id sinh theo thứ tự 1..10, bảng Showtimes bên dưới dựa vào thứ tự này
--- ---------------------------------------------------------------------
+
 INSERT INTO Movies (title, description, genre, duration_mins, poster_url, status)
 VALUES
 ('Avengers: Endgame',
@@ -625,10 +599,8 @@ VALUES
  'A new superhero team faces a threat beyond imagination.',
  'Action / Sci-Fi', 115, 'https://example.com/fantasticfour.jpg', 'UPCOMING');
 
--- ---------------------------------------------------------------------
 -- Showtimes: tự động tạo lịch chiếu cho 3 ngày tới tính từ CURDATE()
 --            end_time = start_time + duration_mins của phim
--- ---------------------------------------------------------------------
 INSERT INTO Showtimes (movie_id, room_id, start_time, end_time, base_price, status)
 SELECT
     s.movie_id,
@@ -663,12 +635,8 @@ FROM (
     UNION ALL SELECT 1, 3, 3, '18:00:00', 100000
 ) AS s
 JOIN Movies m ON m.movie_id = s.movie_id;
-
--- ---------------------------------------------------------------------
--- Kiểm tra nhanh sau khi chạy
--- ---------------------------------------------------------------------
 SELECT 'Users'     AS bang, COUNT(*) AS so_dong FROM Users
 UNION ALL SELECT 'Rooms',     COUNT(*) FROM Rooms
-UNION ALL SELECT 'Seats',     COUNT(*) FROM Seats        -- mong đợi: 200
-UNION ALL SELECT 'Movies',    COUNT(*) FROM Movies       -- mong đợi: 10
-UNION ALL SELECT 'Showtimes', COUNT(*) FROM Showtimes;   -- mong đợi: 15
+UNION ALL SELECT 'Seats',     COUNT(*) FROM Seats        -- 200
+UNION ALL SELECT 'Movies',    COUNT(*) FROM Movies       --  10
+UNION ALL SELECT 'Showtimes', COUNT(*) FROM Showtimes;   --  15

@@ -10,14 +10,10 @@ public class DB_CONNECTION {
 	String user = "root";
 	String password = "@Sigma2006.sql";
 	//String password = "root";
-	// 1. Biến instance duy nhất của class này
 	private static DB_CONNECTION instance;
 
-	// 2. Biến chứa đường ống kết nối
 	private Connection connection;
 
-	// 3. Constructor để private, ngăn không cho dùng lệnh 'new DB_CONNECTION()' ở
-	// nơi khác
 	private DB_CONNECTION() {
 
 	}
@@ -26,7 +22,6 @@ public class DB_CONNECTION {
 		return this.connection;
 	}
 
-	// 4. Phương thức để các class khác (như TestDB) gọi ra để dùng
 	public static DB_CONNECTION getInstance() {
 		if (instance == null) {
 			instance = new DB_CONNECTION(); // Chỉ tạo mới 1 lần duy nhất
@@ -34,7 +29,6 @@ public class DB_CONNECTION {
 		return instance;
 	}
 
-	// 5. Phương thức để lấy "đường ống" ra truy vấn dữ liệu
 	public Connection createConnection() {
 		try {
 			if (connection == null || !connection.isValid(2)) {
@@ -48,7 +42,6 @@ public class DB_CONNECTION {
 		return connection;
 	}
 
-	// 6. ngắt kết nối
 	public void closeConnection() {
 		if (connection != null) {
 			try {

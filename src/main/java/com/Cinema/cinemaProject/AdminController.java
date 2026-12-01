@@ -149,9 +149,7 @@ public class AdminController {
         loadShowtimes();
     }
 
-    // =========================================================================
     // TAB 1: QUẢN LÝ PHIM
-    // =========================================================================
 
     private void setupMoviesTab() {
         movieIdCol.setCellValueFactory(d -> new SimpleIntegerProperty(d.getValue().movieId()));
@@ -315,9 +313,7 @@ public class AdminController {
         }
     }
 
-    // =========================================================================
     // TAB 2: QUẢN LÝ LỊCH CHIẾU
-    // =========================================================================
 
     private void setupShowtimesTab() {
         stIdCol.setCellValueFactory(d -> new SimpleIntegerProperty(d.getValue().showtimeId()));
@@ -554,9 +550,7 @@ public class AdminController {
         }
     }
 
-    // =========================================================================
     // TAB 3: QUẢN LÝ PHÒNG & GHẾ THEO SUẤT CHIẾU
-    // =========================================================================
 
     private void setupRoomsTab() {
         rsIdCol.setCellValueFactory(d -> new SimpleIntegerProperty(d.getValue().showtimeId()));
@@ -785,9 +779,7 @@ public class AdminController {
         }
     }
 
-    // =========================================================================
     // ĐIỀU HƯỚNG & TIỆN ÍCH CHUNG
-    // =========================================================================
 
     private void showFeedback(Label label, String message, boolean error) {
         label.setText(message);

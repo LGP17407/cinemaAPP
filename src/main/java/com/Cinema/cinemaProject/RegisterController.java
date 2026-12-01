@@ -25,7 +25,6 @@ public class RegisterController {
         String password = passwordField.getText();
         String confirm = confirmPasswordField.getText();
 
-        // Chỉ kiểm tra xác nhận mật khẩu trên UI; các điều kiện hợp lệ dữ liệu do SQL (sp_register_user + CHECK) xử lý
         if (!password.equals(confirm)) {
             showError("Mật khẩu nhập lại không khớp.");
             confirmPasswordField.clear();
