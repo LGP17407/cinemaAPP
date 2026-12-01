@@ -1,7 +1,6 @@
 package com.Cinema.cinemaProject;
 
 import java.io.IOException;
-import java.util.regex.Pattern;
 
 import javafx.fxml.FXML;
 import javafx.scene.control.Alert;
@@ -9,12 +8,9 @@ import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import service.UserServices;
+import service.UserServices.SignUpResult;
 
 public class RegisterController {
-
-    private static final Pattern EMAIL_PATTERN =
-            Pattern.compile("^[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+$");
-    private static final int MIN_PASSWORD_LENGTH = 6;
 
     @FXML private TextField fullNameField;
     @FXML private TextField emailField;
@@ -24,44 +20,28 @@ public class RegisterController {
 
     @FXML
     private void handleRegister() {
-        String fullName = fullNameField.getText().trim();
-        String email = emailField.getText().trim();
+        String fullName = fullNameField.getText();
+        String email = emailField.getText();
         String password = passwordField.getText();
         String confirm = confirmPasswordField.getText();
 
-        if (fullName.isEmpty() || email.isEmpty() || password.isEmpty() || confirm.isEmpty()) {
-            showError("Vui lòng nhập đầy đủ thông tin.");
-            return;
-        }
-        if (fullName.length() > 100) {
-            showError("Họ tên tối đa 100 ký tự.");
-            return;
-        }
-        if (email.length() > 150 || !EMAIL_PATTERN.matcher(email).matches()) {
-            showError("Email không hợp lệ.");
-            return;
-        }
-        if (password.length() < MIN_PASSWORD_LENGTH) {
-            showError("Mật khẩu phải có ít nhất " + MIN_PASSWORD_LENGTH + " ký tự.");
-            return;
-        }
+        // Chỉ kiểm tra xác nhận mật khẩu trên UI; các điều kiện hợp lệ dữ liệu do SQL (sp_register_user + CHECK) xử lý
         if (!password.equals(confirm)) {
             showError("Mật khẩu nhập lại không khớp.");
             confirmPasswordField.clear();
             return;
         }
 
-        String result = UserServices.signUp(fullName, email, password);
-        switch (result) {
+        SignUpResult result = UserServices.register(fullName, email, password);
+        switch (result.status()) {
             case UserServices.SIGNUP_OK -> {
-                Alert alert = new Alert(Alert.AlertType.INFORMATION,
-                        "Đăng ký thành công! Hãy đăng nhập.");
+                Alert alert = new Alert(Alert.AlertType.INFORMATION, result.message());
                 alert.setHeaderText(null);
                 alert.showAndWait();
                 goToLogin();
             }
-            case UserServices.SIGNUP_EMAIL_EXISTS -> showError("Email này đã được đăng ký.");
-            default -> showError("Lỗi hệ thống, vui lòng thử lại sau.");
+            case UserServices.SIGNUP_EMAIL_EXISTS, UserServices.SIGNUP_VALIDATION_ERROR -> showError(result.message());
+            default -> showError(result.message());
         }
     }
 

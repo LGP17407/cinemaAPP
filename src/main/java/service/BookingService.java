@@ -1,15 +1,16 @@
 package service;
 
+import DAO.TicketDAO;
 import db.DB_CONNECTION;
 
 import model.ModelTickets;
+import util.SqlExceptionUtil;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 
-import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -17,17 +18,17 @@ import java.util.Set;
 
 import java.util.Scanner;
 import java.util.Arrays;
+import java.util.stream.Collectors;
 
 public class BookingService {
 
-    public static final int MAX_SEATS_PER_BOOKING = 10;
+    public static final int MAX_SEATS_PER_BOOKING = 8;
 
     private final Connection conn;
 
     public BookingService() {
         conn = DB_CONNECTION.getInstance().createConnection();
     }
-    
 
     public List<ModelTickets> bookTickets(
         int userId,
@@ -35,206 +36,97 @@ public class BookingService {
         List<String> seatCodes
     ) throws SQLException {
 
-	    //kiểm tra dữ liệu đầu vào
-	    if (userId <= 0) {
-	        throw new IllegalArgumentException("User không hợp lệ.");
-	    }
-	
-	    if (seatCodes == null || seatCodes.isEmpty()) {
-	        throw new IllegalArgumentException("Bạn chưa chọn ghế.");
-	    }
-	    
-	    //chuẩn hóa và loại bỏ ghế trùng
-	    Set<String> seats = new LinkedHashSet<>();
-	 
-	    for (String code : seatCodes) {
-	        if (code == null || code.isBlank()) {
-	            continue;
-	        }
-	
-	        seats.add(code.trim().toUpperCase());
-	    }
-	
-	    if (seats.isEmpty()) {
-	        throw new IllegalArgumentException("Bạn chưa chọn ghế.");
-	    }
-	
-	    if (seats.size() > MAX_SEATS_PER_BOOKING) {
-	        throw new IllegalArgumentException(
-	                "Mỗi lần đặt tối đa " + MAX_SEATS_PER_BOOKING + " ghế."
-	        );
-	    }
-	
-	    //bắt đầu transaction
-	    boolean oldAutoCommit = conn.getAutoCommit();
-	
-	    try {
-	        conn.setAutoCommit(false);
-	
-	        // Lấy thông tin suất chiếu và khóa dòng
-	        String showtimeSql =
-	                "SELECT room_id, start_time, base_price " +
-	                "FROM showtimes " +
-	                "WHERE showtime_id = ? AND is_deleted = 0 " +
-	                "FOR UPDATE";
-	        	
-	        
-	        
-	        int roomId;
-	        LocalDateTime startTime;
-	        double price;
-	
-	        try (PreparedStatement ps =
-	                     conn.prepareStatement(showtimeSql)) {
-	
-	            ps.setInt(1, showtimeId);
-	
-	            try (ResultSet rs = ps.executeQuery()) {
-	                if (!rs.next()) {
-	                    throw new SQLException("Không tìm thấy suất chiếu.");
-	                }
-	
-	                roomId = rs.getInt("room_id");
-	
-	                startTime = rs.getTimestamp("start_time")
-	                              .toLocalDateTime();
-	
-	                price = rs.getDouble("base_price");
-	            }
-	        }
-	
-	        
-	        
-	        
-	        //không cho đặt suất chiếu đã bắt đầu
-	        if (!startTime.isAfter(LocalDateTime.now())) {
-	            throw new SQLException(
-	                    "Suất chiếu đã bắt đầu, không thể đặt vé."
-	            );
-	        }
-	
-	        List<ModelTickets> createdTickets = new ArrayList<>();        
-	        
-	        
-	        
-	///////////////////////////////////////////////	        
-	/// 
-	/// 
-	        //kiểm tra từng ghế và tạo vé
-	        for (String code : seats) {
-	
-	            //tách mã ghế, ví dụ A12 -> hàng A, số 12
-	            if (!code.matches("[A-Z]\\d+")) {
-	                throw new SQLException("Mã ghế không hợp lệ: " + code);
-	            }
-	
-	            String seatRow = code.substring(0, 1);
-	            int seatNumber = Integer.parseInt(code.substring(1));
-	
-	            int seatId;
-	
-	            //tìm ghế thuộc phòng của suất chiếu
-	            String seatSql =
-	                    "SELECT seat_id " +
-	                    "FROM seats " +
-	                    "WHERE room_id = ? " +
-	                    "AND seat_row = ? " +
-	                    "AND seat_number = ? " +
-	                    "AND status = 'AVAILABLE' " +
-	                    "FOR UPDATE";
-	
-	            try (PreparedStatement ps =
-	                         conn.prepareStatement(seatSql)) {
-	
-	                ps.setInt(1, roomId);
-	                ps.setString(2, seatRow);
-	                ps.setInt(3, seatNumber);
-	
-	                try (ResultSet rs = ps.executeQuery()) {
-	                    if (!rs.next()) {
-	                        throw new SQLException(
-	                                "Ghế " + code +
-	                                " không tồn tại hoặc không khả dụng."
-	                        );
-	                    }
-	
-	                    seatId = rs.getInt("seat_id");
-	                }
-	            }
-	
-	            //kiểm tra ghế đã được đặt cho suất này chưa
-	            String checkSql =
-	                    "SELECT ticket_id FROM tickets " +
-	                    "WHERE showtime_id = ? AND seat_id = ?";
-	
-	            try (PreparedStatement ps =
-	                         conn.prepareStatement(checkSql)) {
-	
-	                ps.setInt(1, showtimeId);
-	                ps.setInt(2, seatId);
-	
-	                try (ResultSet rs = ps.executeQuery()) {
-	                    if (rs.next()) {
-	                        throw new SQLException(
-	                                "Ghế " + code +
-	                                " đã được đặt cho suất chiếu này."
-	                        );
-	                    }
-	                }
-	            }
-	
-	            // Thêm vé vào database
-	            String insertSql =
-	                    "INSERT INTO tickets " +
-	                    "(user_id, showtime_id, seat_id, price) " +
-	                    "VALUES (?, ?, ?, ?)";
-	
-	            try (PreparedStatement ps =
-	                         conn.prepareStatement(insertSql)) {
-	
-	                ps.setInt(1, userId);
-	                ps.setInt(2, showtimeId);
-	                ps.setInt(3, seatId);
-	                ps.setDouble(4, price);
-	
-	                ps.executeUpdate();
-	            }
-	
-	            // Tạo object ModelTickets tương ứng
-	            ModelTickets ticket = new ModelTickets(
-	                    userId,
-	                    showtimeId,
-	                    seatId,
-	                    price
-	            );
-	
-	            createdTickets.add(ticket);
-	        }
-	////
-	/// 
-	/// 
-	//////////////////////////////////////////////////
-	
-	        // Nếu tất cả ghế hợp lệ thì commit
-	        conn.commit();
-	
-	        return createdTickets;
-	
-	    } catch (Exception e) {
-	
-	        // Nếu một ghế lỗi, rollback toàn bộ các vé vừa đặt
-	        conn.rollback();
-	
-	        if (e instanceof SQLException) {
-	            throw (SQLException) e;
-	        }
-	
-	        throw new SQLException("Đặt vé thất bại.", e);
-	
-	    } finally {
-	        conn.setAutoCommit(oldAutoCommit);
-	    }
-	}
+        if (conn == null) {
+            throw new SQLException("Không thể kết nối cơ sở dữ liệu.");
+        }
+
+        // Chuẩn hóa và loại bỏ mã ghế trùng trên đầu vào
+        Set<String> seats = new LinkedHashSet<>();
+        if (seatCodes != null) {
+            for (String code : seatCodes) {
+                if (code != null && !code.isBlank()) {
+                    seats.add(code.trim().toUpperCase());
+                }
+            }
+        }
+
+        if (seats.isEmpty()) {
+            throw new IllegalArgumentException("Bạn chưa chọn ghế.");
+        }
+
+        // Quy đổi mã ghế (vd: A1) sang seat_id theo phòng của suất chiếu; toàn bộ kiểm tra nghiệp vụ do SQL xử lý
+        List<Integer> seatIds = new ArrayList<>();
+        String findSeatSql =
+                "SELECT s.seat_id " +
+                "FROM showtimes st " +
+                "JOIN seats s ON s.room_id = st.room_id " +
+                "WHERE st.showtime_id = ? AND st.is_deleted = 0 " +
+                "AND s.seat_row = ? AND s.seat_number = ?";
+
+        try (PreparedStatement ps = conn.prepareStatement(findSeatSql)) {
+            for (String code : seats) {
+                if (!code.matches("[A-Z]\\d+")) {
+                    throw new SQLException("Mã ghế không hợp lệ: " + code, "45000");
+                }
+                String seatRow = code.substring(0, 1);
+                int seatNumber = Integer.parseInt(code.substring(1));
+
+                ps.setInt(1, showtimeId);
+                ps.setString(2, seatRow);
+                ps.setInt(3, seatNumber);
+
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new SQLException(
+                                "Ghế " + code + " không tồn tại trong phòng của suất chiếu.",
+                                "45000"
+                        );
+                    }
+                    seatIds.add(rs.getInt("seat_id"));
+                }
+            }
+        }
+
+        try {
+            new TicketDAO().bookTickets(userId, showtimeId, seatIds);
+        } catch (SQLException e) {
+            if (SqlExceptionUtil.isValidationFailure(e)) {
+                throw new SQLException(SqlExceptionUtil.userMessage(e), e.getSQLState(), e.getErrorCode(), e);
+            }
+            throw e;
+        }
+
+        // Đọc lại thông tin vé vừa tạo từ DB
+        String placeholders = seatIds.stream().map(id -> "?").collect(Collectors.joining(","));
+        String fetchSql =
+                "SELECT ticket_id, user_id, showtime_id, seat_id, price, " +
+                "DATE_FORMAT(created_at, '%d/%m/%Y %H:%i') AS created_at " +
+                "FROM tickets " +
+                "WHERE user_id = ? AND showtime_id = ? AND seat_id IN (" + placeholders + ")";
+
+        List<ModelTickets> createdTickets = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(fetchSql)) {
+            ps.setInt(1, userId);
+            ps.setInt(2, showtimeId);
+            for (int i = 0; i < seatIds.size(); i++) {
+                ps.setInt(3 + i, seatIds.get(i));
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    createdTickets.add(new ModelTickets(
+                            rs.getInt("ticket_id"),
+                            rs.getInt("user_id"),
+                            rs.getInt("showtime_id"),
+                            rs.getInt("seat_id"),
+                            rs.getDouble("price"),
+                            rs.getString("created_at")
+                    ));
+                }
+            }
+        }
+
+        return createdTickets;
+    }
     
 
 	private static final Scanner scanner = new Scanner(System.in);

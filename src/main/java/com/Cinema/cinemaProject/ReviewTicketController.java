@@ -17,12 +17,10 @@ import model.ModelMovies;
 import model.ModelSeats;
 import model.ModelShowtimes;
 
+import util.SqlExceptionUtil;
 import util.UiUtil;
 import util.ViewNavigator;
 
-/**
- * POPUP 3: Xem lại vé, quyết định đặt hay không.
- */
 public class ReviewTicketController {
 
     @FXML
@@ -102,7 +100,7 @@ public class ReviewTicketController {
 
         } catch (SQLException e) {
 
-            if (e.getErrorCode() == 1062) {
+            if (SqlExceptionUtil.isDuplicateKey(e)) {
 
                 lblError.setText(
                     "Có ghế vừa được người khác đặt. Vé chưa được tạo - "
@@ -113,7 +111,7 @@ public class ReviewTicketController {
 
                 lblError.setText(
                     "Đặt vé thất bại, dữ liệu đã được hoàn tác: "
-                    + e.getMessage()
+                    + SqlExceptionUtil.userMessage(e)
                 );
 
                 btnConfirm.setDisable(false);

@@ -1,12 +1,11 @@
 package service;
 
 import db.DB_CONNECTION;
+import java.sql.CallableStatement;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -17,6 +16,7 @@ import java.util.Map;
 import java.util.Scanner;
 import java.util.Set;
 import model.Record;
+import util.SqlExceptionUtil;
 
 
 public class AdminServices {
@@ -334,21 +334,16 @@ public class AdminServices {
 		return connection;
 	}
 
-	private static void validateMovieInput(String title, int durationMins, String status) {
-		if (title == null || title.isBlank()) {
-			throw new IllegalArgumentException("Tên phim không được để trống.");
+	private static SQLException translateSqlException(SQLException e) {
+		if (SqlExceptionUtil.isValidationFailure(e)) {
+			return new SQLException(SqlExceptionUtil.userMessage(e), e.getSQLState(), e.getErrorCode(), e);
 		}
-		if (durationMins <= 0) {
-			throw new IllegalArgumentException("Thời lượng phim phải lớn hơn 0 phút.");
-		}
-		if (!"UPCOMING".equals(status) && !"SHOWING".equals(status) && !"STOPPED".equals(status)) {
-			throw new IllegalArgumentException("Trạng thái phim phải là UPCOMING, SHOWING hoặc STOPPED.");
-		}
+		return e;
 	}
 
 	public static List<Record.movies> getAllMovies() throws SQLException {
 		Connection connection = requireConnection();
-		String sql = "SELECT movie_id, title, description, duration_mins, poster_url, status, created_at "
+		String sql = "SELECT movie_id, title, description, genre, duration_mins, poster_url, status, created_at "
 				+ "FROM movies ORDER BY movie_id DESC";
 		List<Record.movies> movies = new ArrayList<>();
 		try (PreparedStatement ps = connection.prepareStatement(sql);
@@ -360,6 +355,7 @@ public class AdminServices {
 						rs.getInt("movie_id"),
 						rs.getString("title"),
 						rs.getString("description"),
+						rs.getString("genre"),
 						rs.getInt("duration_mins"),
 						rs.getString("poster_url"),
 						status,
@@ -369,41 +365,45 @@ public class AdminServices {
 		return movies;
 	}
 
-	public static void addMovie(String title, String description, int durationMins,
+	public static void addMovie(String title, String description, String genre, int durationMins,
 								String posterUrl, String status) throws SQLException {
-		validateMovieInput(title, durationMins, status);
 		Connection connection = requireConnection();
-		String sql = "INSERT INTO movies (title, description, duration_mins, poster_url, status) "
-				+ "VALUES (?, ?, ?, ?, ?)";
+		String sql = "INSERT INTO movies (title, description, genre, duration_mins, poster_url, status) "
+				+ "VALUES (?, ?, ?, ?, ?, ?)";
 		try (PreparedStatement ps = connection.prepareStatement(sql)) {
-			ps.setString(1, title.trim());
+			ps.setString(1, title == null ? "" : title.trim());
 			ps.setString(2, description == null ? "" : description.trim());
-			ps.setInt(3, durationMins);
-			ps.setString(4, posterUrl == null || posterUrl.isBlank() ? null : posterUrl.trim());
-			ps.setString(5, status);
+			ps.setString(3, genre == null || genre.isBlank() ? null : genre.trim());
+			ps.setInt(4, durationMins);
+			ps.setString(5, posterUrl == null || posterUrl.isBlank() ? null : posterUrl.trim());
+			ps.setString(6, status);
 			ps.executeUpdate();
+		} catch (SQLException e) {
+			throw translateSqlException(e);
 		}
 	}
 
-	public static void updateMovie(int movieId, String title, String description, int durationMins,
+	public static void updateMovie(int movieId, String title, String description, String genre, int durationMins,
 								   String posterUrl, String status) throws SQLException {
 		if (movieId <= 0) {
 			throw new IllegalArgumentException("Phim không hợp lệ.");
 		}
-		validateMovieInput(title, durationMins, status);
 		Connection connection = requireConnection();
-		String sql = "UPDATE movies SET title = ?, description = ?, duration_mins = ?, poster_url = ?, status = ? "
+		String sql = "UPDATE movies SET title = ?, description = ?, genre = ?, duration_mins = ?, poster_url = ?, status = ? "
 				+ "WHERE movie_id = ?";
 		try (PreparedStatement ps = connection.prepareStatement(sql)) {
-			ps.setString(1, title.trim());
+			ps.setString(1, title == null ? "" : title.trim());
 			ps.setString(2, description == null ? "" : description.trim());
-			ps.setInt(3, durationMins);
-			ps.setString(4, posterUrl == null || posterUrl.isBlank() ? null : posterUrl.trim());
-			ps.setString(5, status);
-			ps.setInt(6, movieId);
+			ps.setString(3, genre == null || genre.isBlank() ? null : genre.trim());
+			ps.setInt(4, durationMins);
+			ps.setString(5, posterUrl == null || posterUrl.isBlank() ? null : posterUrl.trim());
+			ps.setString(6, status);
+			ps.setInt(7, movieId);
 			if (ps.executeUpdate() == 0) {
 				throw new SQLException("Không tìm thấy phim cần cập nhật.");
 			}
+		} catch (SQLException e) {
+			throw translateSqlException(e);
 		}
 	}
 
@@ -460,120 +460,40 @@ public class AdminServices {
 		return counts;
 	}
 
-	private static int getMovieDuration(Connection connection, int movieId) throws SQLException {
-		String sql = "SELECT duration_mins FROM movies WHERE movie_id = ?";
-		try (PreparedStatement ps = connection.prepareStatement(sql)) {
-			ps.setInt(1, movieId);
-			try (ResultSet rs = ps.executeQuery()) {
-				if (!rs.next()) {
-					throw new IllegalArgumentException("Không tìm thấy phim đã chọn.");
-				}
-				return rs.getInt("duration_mins");
-			}
-		}
-	}
-
-	private static void ensureNoRoomOverlap(Connection connection, int roomId,
-											LocalDateTime startTime, LocalDateTime endTime,
-											Integer excludeShowtimeId) throws SQLException {
-		String sql = "SELECT COUNT(*) FROM showtimes "
-				+ "WHERE room_id = ? AND is_deleted = 0 AND status = 'ACTIVE' "
-				+ "AND start_time < ? AND end_time > ?"
-				+ (excludeShowtimeId != null ? " AND showtime_id <> ?" : "");
-		try (PreparedStatement ps = connection.prepareStatement(sql)) {
-			ps.setInt(1, roomId);
-			ps.setTimestamp(2, Timestamp.valueOf(endTime));
-			ps.setTimestamp(3, Timestamp.valueOf(startTime));
-			if (excludeShowtimeId != null) {
-				ps.setInt(4, excludeShowtimeId);
-			}
-			try (ResultSet rs = ps.executeQuery()) {
-				if (rs.next() && rs.getInt(1) > 0) {
-					throw new IllegalArgumentException(
-							"Phòng chiếu đã có suất chiếu khác trùng khung giờ này.");
-				}
-			}
-		}
-	}
-
 	public static void addShowtime(int movieId, int roomId, LocalDateTime startTime,
 								   double basePrice) throws SQLException {
-		if (movieId <= 0 || roomId <= 0) {
-			throw new IllegalArgumentException("Vui lòng chọn phim và phòng chiếu.");
-		}
 		if (startTime == null) {
 			throw new IllegalArgumentException("Vui lòng nhập giờ bắt đầu hợp lệ.");
 		}
-		if (basePrice < 0) {
-			throw new IllegalArgumentException("Giá vé cơ bản không được âm.");
-		}
-
 		Connection connection = requireConnection();
-		int durationMins = getMovieDuration(connection, movieId);
-		LocalDateTime endTime = startTime.plusMinutes(durationMins);
-		ensureNoRoomOverlap(connection, roomId, startTime, endTime, null);
-
-		String sql = "INSERT INTO showtimes (movie_id, room_id, start_time, end_time, base_price, status) "
-				+ "VALUES (?, ?, ?, ?, ?, 'ACTIVE')";
-		try (PreparedStatement ps = connection.prepareStatement(sql)) {
-			ps.setInt(1, movieId);
-			ps.setInt(2, roomId);
-			ps.setTimestamp(3, Timestamp.valueOf(startTime));
-			ps.setTimestamp(4, Timestamp.valueOf(endTime));
-			ps.setDouble(5, basePrice);
-			ps.executeUpdate();
+		String sql = "{CALL sp_add_showtime(?, ?, ?, ?)}";
+		try (CallableStatement cs = connection.prepareCall(sql)) {
+			cs.setInt(1, movieId);
+			cs.setInt(2, roomId);
+			cs.setTimestamp(3, Timestamp.valueOf(startTime));
+			cs.setDouble(4, basePrice);
+			cs.execute();
+		} catch (SQLException e) {
+			throw translateSqlException(e);
 		}
 	}
 
 	public static void updateShowtime(int showtimeId, int movieId, int roomId,
 									  LocalDateTime startTime, double basePrice) throws SQLException {
-		if (showtimeId <= 0 || movieId <= 0 || roomId <= 0) {
-			throw new IllegalArgumentException("Thông tin suất chiếu không hợp lệ.");
-		}
 		if (startTime == null) {
 			throw new IllegalArgumentException("Vui lòng nhập giờ bắt đầu hợp lệ.");
 		}
-		if (basePrice < 0) {
-			throw new IllegalArgumentException("Giá vé cơ bản không được âm.");
-		}
-
 		Connection connection = requireConnection();
-
-		// Chặn sửa nếu suất chiếu đã hủy hoặc đã có khách đặt vé
-		String checkSql = "SELECT status, "
-				+ "(SELECT COUNT(*) FROM tickets t WHERE t.showtime_id = st.showtime_id) AS booked "
-				+ "FROM showtimes st WHERE st.showtime_id = ? AND st.is_deleted = 0";
-		try (PreparedStatement ps = connection.prepareStatement(checkSql)) {
-			ps.setInt(1, showtimeId);
-			try (ResultSet rs = ps.executeQuery()) {
-				if (!rs.next()) {
-					throw new SQLException("Không tìm thấy suất chiếu.");
-				}
-				if ("CANCELLED".equals(rs.getString("status"))) {
-					throw new IllegalStateException("Suất chiếu đã hủy, không thể chỉnh sửa.");
-				}
-				int booked = rs.getInt("booked");
-				if (booked > 0) {
-					throw new IllegalStateException(
-							"Suất chiếu đã có " + booked + " vé được đặt, không thể sửa để tránh làm lệch vé của khách.");
-				}
-			}
-		}
-
-		int durationMins = getMovieDuration(connection, movieId);
-		LocalDateTime endTime = startTime.plusMinutes(durationMins);
-		ensureNoRoomOverlap(connection, roomId, startTime, endTime, showtimeId);
-
-		String updateSql = "UPDATE showtimes SET movie_id = ?, room_id = ?, start_time = ?, end_time = ?, base_price = ? "
-				+ "WHERE showtime_id = ?";
-		try (PreparedStatement ps = connection.prepareStatement(updateSql)) {
-			ps.setInt(1, movieId);
-			ps.setInt(2, roomId);
-			ps.setTimestamp(3, Timestamp.valueOf(startTime));
-			ps.setTimestamp(4, Timestamp.valueOf(endTime));
-			ps.setDouble(5, basePrice);
-			ps.setInt(6, showtimeId);
-			ps.executeUpdate();
+		String sql = "{CALL sp_update_showtime(?, ?, ?, ?, ?)}";
+		try (CallableStatement cs = connection.prepareCall(sql)) {
+			cs.setInt(1, showtimeId);
+			cs.setInt(2, movieId);
+			cs.setInt(3, roomId);
+			cs.setTimestamp(4, Timestamp.valueOf(startTime));
+			cs.setDouble(5, basePrice);
+			cs.execute();
+		} catch (SQLException e) {
+			throw translateSqlException(e);
 		}
 	}
 
@@ -588,6 +508,8 @@ public class AdminServices {
 			if (ps.executeUpdate() == 0) {
 				throw new SQLException("Không tìm thấy suất chiếu.");
 			}
+		} catch (SQLException e) {
+			throw translateSqlException(e);
 		}
 	}
 
@@ -684,9 +606,6 @@ public class AdminServices {
 		if (seatId <= 0) {
 			throw new IllegalArgumentException("Ghế không hợp lệ.");
 		}
-		if (!"AVAILABLE".equals(status) && !"MAINTENANCE".equals(status) && !"UNAVAILABLE".equals(status)) {
-			throw new IllegalArgumentException("Trạng thái ghế không hợp lệ.");
-		}
 		Connection connection = requireConnection();
 		String sql = "UPDATE seats SET status = ? WHERE seat_id = ?";
 		try (PreparedStatement ps = connection.prepareStatement(sql)) {
@@ -695,6 +614,8 @@ public class AdminServices {
 			if (ps.executeUpdate() == 0) {
 				throw new SQLException("Không tìm thấy ghế cần cập nhật.");
 			}
+		} catch (SQLException e) {
+			throw translateSqlException(e);
 		}
 	}
 

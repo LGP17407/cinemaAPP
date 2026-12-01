@@ -49,10 +49,11 @@
                   <TableView fx:id="moviesTable" VBox.vgrow="ALWAYS">
                      <columns>
                         <TableColumn fx:id="movieIdCol" prefWidth="50.0" text="ID" />
-                        <TableColumn fx:id="movieTitleCol" prefWidth="200.0" text="Tên phim" />
-                        <TableColumn fx:id="movieDurationCol" prefWidth="95.0" text="Thời lượng" />
-                        <TableColumn fx:id="movieStatusCol" prefWidth="105.0" text="Trạng thái" />
-                        <TableColumn fx:id="moviePosterCol" prefWidth="220.0" text="Poster URL" />
+                        <TableColumn fx:id="movieTitleCol" prefWidth="180.0" text="Tên phim" />
+                        <TableColumn fx:id="movieGenreCol" prefWidth="120.0" text="Thể loại" />
+                        <TableColumn fx:id="movieDurationCol" prefWidth="90.0" text="Thời lượng" />
+                        <TableColumn fx:id="movieStatusCol" prefWidth="100.0" text="Trạng thái" />
+                        <TableColumn fx:id="moviePosterCol" prefWidth="190.0" text="Poster URL" />
                      </columns>
                   </TableView>
                </VBox>
@@ -68,6 +69,9 @@
 
                   <Label text="Tên phim (title) *" style="-fx-font-weight: bold;" />
                   <TextField fx:id="movieTitleField" promptText="Nhập tên phim" />
+
+                  <Label text="Thể loại (genre)" style="-fx-font-weight: bold;" />
+                  <TextField fx:id="movieGenreField" promptText="Ví dụ: Action / Sci-Fi" />
 
                   <Label text="Thời lượng (phút) *" style="-fx-font-weight: bold;" />
                   <TextField fx:id="movieDurationField" promptText="Ví dụ: 120" />
@@ -234,7 +238,7 @@
                      <Label text="■ AVAILABLE - Chưa đặt (Thường)" style="-fx-text-fill: #2e7d32; -fx-font-weight: bold;" />
                      <Label text="■ AVAILABLE - Chưa đặt (VIP)" style="-fx-text-fill: #1565c0; -fx-font-weight: bold;" />
                      <Label text="■ UNAVAILABLE (Đã đặt)" style="-fx-text-fill: #c62828; -fx-font-weight: bold;" />
-                     <Label text="■ MAINTENANCE (Bảo trì)" style="-fx-text-fill: #ef6c00; -fx-font-weight: bold;" />
+                     <Label text="■ MAINTEINANCE (Bảo trì)" style="-fx-text-fill: #ef6c00; -fx-font-weight: bold;" />
                   </HBox>
 
                   <ScrollPane fitToWidth="true" VBox.vgrow="ALWAYS" style="-fx-background-color: transparent;">

@@ -22,12 +22,6 @@ public final class UiUtil {
 
     public static String money(BigDecimal v) { return VND.format(v) + " đ"; }
 
-    /**
-     * Hỗ trợ 3 kiểu poster_url:
-     * 1) URL web/file đầy đủ (https://..., http://..., file:/...)
-     * 2) Đường dẫn resource trong src/main/resources (vd: /images/avengers.jpg, images/avengers.jpg, hoặc avengers.jpg)
-     * 3) Đường dẫn file local trên máy (vd: C:\posters\avengers.jpg)
-     */
     public static Image loadImage(String url, double w, double h) {
         String resolved = resolveImageUrl(url);
         if (resolved == null) return null;

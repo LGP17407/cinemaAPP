@@ -57,12 +57,14 @@ public class AdminController {
     @FXML private TableView<Record.movies> moviesTable;
     @FXML private TableColumn<Record.movies, Number> movieIdCol;
     @FXML private TableColumn<Record.movies, String> movieTitleCol;
+    @FXML private TableColumn<Record.movies, String> movieGenreCol;
     @FXML private TableColumn<Record.movies, Number> movieDurationCol;
     @FXML private TableColumn<Record.movies, String> movieStatusCol;
     @FXML private TableColumn<Record.movies, String> moviePosterCol;
 
     @FXML private Label selectedMovieLabel;
     @FXML private TextField movieTitleField;
+    @FXML private TextField movieGenreField;
     @FXML private TextField movieDurationField;
     @FXML private TextField moviePosterField;
     @FXML private ComboBox<String> movieStatusCombo;
@@ -154,6 +156,8 @@ public class AdminController {
     private void setupMoviesTab() {
         movieIdCol.setCellValueFactory(d -> new SimpleIntegerProperty(d.getValue().movieId()));
         movieTitleCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().title()));
+        movieGenreCol.setCellValueFactory(d -> new SimpleStringProperty(
+                d.getValue().genre() != null ? d.getValue().genre() : ""));
         movieDurationCol.setCellValueFactory(d -> new SimpleIntegerProperty(d.getValue().durationMins()));
         movieStatusCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().status()));
         moviePosterCol.setCellValueFactory(d -> new SimpleStringProperty(
@@ -174,6 +178,7 @@ public class AdminController {
         selectedMovie = movie;
         selectedMovieLabel.setText("Đang chọn phim ID #" + movie.movieId());
         movieTitleField.setText(movie.title());
+        movieGenreField.setText(movie.genre() != null ? movie.genre() : "");
         movieDurationField.setText(String.valueOf(movie.durationMins()));
         moviePosterField.setText(movie.poster_url() != null ? movie.poster_url() : "");
         movieStatusCombo.setValue(movie.status());
@@ -216,6 +221,7 @@ public class AdminController {
             AdminServices.addMovie(
                     movieTitleField.getText(),
                     movieDescArea.getText(),
+                    movieGenreField.getText(),
                     duration,
                     moviePosterField.getText(),
                     movieStatusCombo.getValue());
@@ -239,6 +245,7 @@ public class AdminController {
                     selectedMovie.movieId(),
                     movieTitleField.getText(),
                     movieDescArea.getText(),
+                    movieGenreField.getText(),
                     duration,
                     moviePosterField.getText(),
                     movieStatusCombo.getValue());
@@ -282,6 +289,7 @@ public class AdminController {
         moviesTable.getSelectionModel().clearSelection();
         selectedMovieLabel.setText("Đang ở chế độ thêm phim mới");
         movieTitleField.clear();
+        movieGenreField.clear();
         movieDurationField.clear();
         moviePosterField.clear();
         movieStatusCombo.setValue("SHOWING");
@@ -565,7 +573,7 @@ public class AdminController {
         rsEmptySeatsCol.setCellValueFactory(d -> new SimpleIntegerProperty(
                 seatStatsByShowtime.getOrDefault(d.getValue().showtimeId(), new int[3])[2]));
 
-        seatStatusCombo.setItems(FXCollections.observableArrayList("AVAILABLE", "MAINTENANCE", "UNAVAILABLE"));
+        seatStatusCombo.setItems(FXCollections.observableArrayList("AVAILABLE", "MAINTEINANCE", "UNAVAILABLE"));
         seatStatusCombo.setConverter(new StringConverter<>() {
             @Override
             public String toString(String status) {
@@ -577,7 +585,7 @@ public class AdminController {
                 return label;
             }
         });
-        seatStatusCombo.setValue("MAINTENANCE");
+        seatStatusCombo.setValue("MAINTEINANCE");
         updateSeatStatusBtn.setDisable(true);
 
         roomShowtimesTable.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, newVal) -> {
@@ -650,7 +658,7 @@ public class AdminController {
                 boolean isBooked = bookedSeatIdsInSelectedShowtime.contains(seat.seatId());
                 if (isBooked || "UNAVAILABLE".equals(seat.status())) {
                     unavailSeats++;
-                } else if ("MAINTENANCE".equals(seat.status())) {
+                } else if ("MAINTEINANCE".equals(seat.status())) {
                     maintSeats++;
                 } else {
                     availSeats++;
@@ -682,7 +690,7 @@ public class AdminController {
             }
 
             roomSeatsSummaryLabel.setText(String.format(
-                    "AVAILABLE (Chưa đặt): %d/%d  |  UNAVAILABLE (Đã đặt): %d  |  MAINTENANCE (Bảo trì): %d",
+                    "AVAILABLE (Chưa đặt): %d/%d  |  UNAVAILABLE (Đã đặt): %d  |  MAINTEINANCE (Bảo trì): %d",
                     availSeats, totalSeats, unavailSeats, maintSeats));
             roomSeatsSummaryLabel.setVisible(true);
             roomSeatsSummaryLabel.setManaged(true);
@@ -713,7 +721,7 @@ public class AdminController {
         return switch (status) {
             case "AVAILABLE" -> "AVAILABLE (Chưa đặt)";
             case "UNAVAILABLE" -> "UNAVAILABLE (Đã đặt)";
-            case "MAINTENANCE" -> "MAINTENANCE (Bảo trì)";
+            case "MAINTEINANCE" -> "MAINTEINANCE (Bảo trì)";
             default -> status;
         };
     }
@@ -723,7 +731,7 @@ public class AdminController {
             return "-fx-background-color: #ffcdd2; -fx-border-color: #c62828; "
                     + "-fx-text-fill: #b71c1c; -fx-font-weight: bold; -fx-background-radius: 4; -fx-border-radius: 4;";
         }
-        if ("MAINTENANCE".equals(seat.status())) {
+        if ("MAINTEINANCE".equals(seat.status())) {
             return "-fx-background-color: #ffe0b2; -fx-border-color: #ef6c00; "
                     + "-fx-text-fill: #e65100; -fx-font-weight: bold; -fx-background-radius: 4; -fx-border-radius: 4;";
         }

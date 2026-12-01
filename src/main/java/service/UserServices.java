@@ -1,6 +1,7 @@
 
 package service;
 
+import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -9,6 +10,7 @@ import java.util.Scanner;
 
 import db.DB_CONNECTION;
 import model.ModelUser;
+import util.SqlExceptionUtil;
 import com.Cinema.cinemaProject.Session;
 
 public class UserServices {
@@ -20,14 +22,13 @@ public class UserServices {
 
     public static final String SIGNUP_OK = "ok";
     public static final String SIGNUP_EMAIL_EXISTS = "email_exists";
+    public static final String SIGNUP_VALIDATION_ERROR = "validation_error";
     public static final String SIGNUP_ERROR = "error";
 
-    // Đăng ký không đối số (Console)
+    public record SignUpResult(String status, String message) {}
+
+    // Đăng ký không đối số (Console) -> gọi Stored Procedure sp_register_user
     public static void signUp() {
-
-        DB_CONNECTION dbConnect = DB_CONNECTION.getInstance();
-        dbConnect.createConnection();
-
         String fullName, email, password, passwordCheck;
 
         System.out.println("Nhập họ và tên: ");
@@ -48,59 +49,40 @@ public class UserServices {
             passwordCheck = sc.nextLine();
         }
 
-        password = PasswordUtil.hash(password);
+        SignUpResult result = register(fullName, email, password);
+        System.out.println(result.message());
+    }
 
-        String sql = "INSERT INTO users(full_name, email, password_hash) "
-                   + "VALUES (?, ?, ?)";
+    // Đăng ký qua Stored Procedure sp_register_user (trả kèm thông báo từ SQL)
+    public static SignUpResult register(String fullName, String email, String password) {
+        Connection conn = DB_CONNECTION.getInstance().createConnection();
+        if (conn == null) {
+            return new SignUpResult(SIGNUP_ERROR, "Không thể kết nối cơ sở dữ liệu.");
+        }
 
-        try (PreparedStatement pSt =
-                dbConnect.getConnection().prepareStatement(sql)) {
+        String sql = "{CALL sp_register_user(?, ?, ?)}";
 
-            pSt.setString(1, fullName);
-            pSt.setString(2, email);
-            pSt.setString(3, password);
-
-            pSt.executeUpdate();
-
+        try (CallableStatement cs = conn.prepareCall(sql)) {
+            cs.setString(1, fullName);
+            cs.setString(2, email);
+            cs.setString(3, password);
+            cs.execute();
+            return new SignUpResult(SIGNUP_OK, "Đăng ký thành công! Hãy đăng nhập.");
         } catch (SQLException ex) {
+            if (SqlExceptionUtil.isDuplicateKey(ex)) {
+                return new SignUpResult(SIGNUP_EMAIL_EXISTS, SqlExceptionUtil.userMessage(ex));
+            }
+            if (SqlExceptionUtil.isValidationFailure(ex)) {
+                return new SignUpResult(SIGNUP_VALIDATION_ERROR, SqlExceptionUtil.userMessage(ex));
+            }
             System.out.println("SQLException: " + ex.getMessage());
+            return new SignUpResult(SIGNUP_ERROR, "Lỗi hệ thống, vui lòng thử lại sau.");
         }
     }
 
-    // Đăng ký có đối số (JavaFX)
-    public static String signUp(String fullName, String email,
-                                String password) {
-
-        DB_CONNECTION dbConnect = DB_CONNECTION.getInstance();
-
-        Connection conn = dbConnect.createConnection();
-
-        if (conn == null) {
-            return SIGNUP_ERROR;
-        }
-
-        String sql = "INSERT INTO users(full_name, email, password_hash) "
-                   + "VALUES (?, ?, ?)";
-
-        try (PreparedStatement pSt = conn.prepareStatement(sql)) {
-
-            pSt.setString(1, fullName);
-            pSt.setString(2, email);
-            pSt.setString(3, PasswordUtil.hash(password));
-
-            pSt.executeUpdate();
-
-            return SIGNUP_OK;
-
-        } catch (SQLException ex) {
-
-            if (ex.getErrorCode() == 1062) {
-                return SIGNUP_EMAIL_EXISTS;
-            }
-
-            System.out.println("SQLException: " + ex.getMessage());
-            return SIGNUP_ERROR;
-        }
+    // Đăng ký có đối số (tương thích ngược)
+    public static String signUp(String fullName, String email, String password) {
+        return register(fullName, email, password).status();
     }
 
     // Đăng nhập không đối số (Console)

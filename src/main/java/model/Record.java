@@ -24,6 +24,7 @@ public class Record {
 	public record movies(int movieId, 
 						 String title, 
 						 String description, 
+						 String genre,
 						 int durationMins, 
 						 String poster_url,
 						 String status, 						

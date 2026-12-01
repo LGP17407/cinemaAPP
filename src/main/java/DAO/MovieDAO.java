@@ -17,7 +17,7 @@ public class MovieDAO {
      */
     public List<ModelMovies> findByStatus(Status status) throws SQLException {
 
-        String sql = "SELECT movie_id, title, description, duration_mins, status, poster_url, created_at "
+        String sql = "SELECT movie_id, title, description, genre, duration_mins, status, poster_url, created_at "
                    + "FROM movies WHERE status = ? ORDER BY created_at DESC, movie_id DESC";
 
         List<ModelMovies> list = new ArrayList<>();
@@ -47,7 +47,7 @@ public class MovieDAO {
                         rs.getString("description"),
                         rs.getInt("duration_mins"),
                         movieStatus,
-                        null,
+                        rs.getString("genre"),
                         rs.getString("poster_url"),
                         false,
                         created != null ? created.toLocalDateTime() : null

@@ -228,7 +228,7 @@ public class BookingController {
                 b.setStyle(SEAT_BOOKED);
                 String reason = isBooked
                         ? "Đã được đặt"
-                        : ("MAINTENANCE".equalsIgnoreCase(seat.getStatus()) ? "Đang bảo trì" : "Không khả dụng");
+                        : ("MAINTEINANCE".equalsIgnoreCase(seat.getStatus()) ? "Đang bảo trì" : "Không khả dụng");
                 b.setTooltip(new Tooltip(seatCode + " (" + seat.getSeatType() + ") - " + reason));
             } else {
                 b.setSelected(selected.containsKey(seat.getSeatId()));

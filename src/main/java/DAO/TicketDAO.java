@@ -7,6 +7,7 @@ import java.sql.*;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public class TicketDAO {
 
@@ -40,62 +41,29 @@ public class TicketDAO {
     }
 
     /**
-     * Đặt vé trong 1 transaction:
-     * Thành công -> commit.
-     * Có lỗi -> rollback.
-     *
-     * Giá lấy từ DB (showtimes.base_price).
+     * Đặt vé qua Stored Procedure sp_book_tickets (transaction + lock + validate + trigger trong SQL).
      */
     public void bookTickets(int userId, int showtimeId,
                             List<Integer> seatIds) throws SQLException {
-
-        String sql = "INSERT INTO tickets(user_id, showtime_id, seat_id, price) "
-                   + "SELECT ?, st.showtime_id, s.seat_id, st.base_price "
-                   + "FROM showtimes st "
-                   + "JOIN seats s ON s.room_id = st.room_id "
-                   + "WHERE st.showtime_id=? "
-                   + "AND st.is_deleted=0 "
-                   + "AND st.status='ACTIVE' "
-                   + "AND st.start_time > NOW() "
-                   + "AND s.seat_id=? "
-                   + "AND s.status='AVAILABLE'";
 
         Connection c = DB_CONNECTION.getInstance().createConnection();
         if (c == null) {
             throw new SQLException("Không thể kết nối cơ sở dữ liệu.");
         }
 
-        c.setAutoCommit(false);
+        String seatIdsJson = (seatIds == null || seatIds.isEmpty())
+                ? "[]"
+                : "[" + seatIds.stream()
+                        .map(String::valueOf)
+                        .collect(Collectors.joining(",")) + "]";
 
-        try (PreparedStatement ps = c.prepareStatement(sql)) {
+        String sql = "{CALL sp_book_tickets(?, ?, ?)}";
 
-            for (int seatId : seatIds) {
-
-                ps.setInt(1, userId);
-                ps.setInt(2, showtimeId);
-                ps.setInt(3, seatId);
-
-                if (ps.executeUpdate() == 0) {
-                    throw new SQLException(
-                        "Suất chiếu hoặc ghế không còn hợp lệ.",
-                        "45000"
-                    );
-                }
-            }
-
-            c.commit();
-
-        } catch (SQLException e) {
-
-            try {
-                c.rollback();
-            } catch (SQLException rollbackException) {
-                e.addSuppressed(rollbackException);
-            }
-
-            throw e;
-        } finally {
-            c.setAutoCommit(true);
+        try (CallableStatement cs = c.prepareCall(sql)) {
+            cs.setInt(1, userId);
+            cs.setInt(2, showtimeId);
+            cs.setString(3, seatIdsJson);
+            cs.execute();
         }
     }
 }
